@@ -1,0 +1,691 @@
+"""Student Management System
+Install: pip install customtkinter
+Run:     python sms.py
+Login:   admin / admin123 (until you change it)
+"""
+from tkinter import messagebox, ttk
+
+import customtkinter as ctk
+
+from auth import change_password, check_login
+from config import DEPARTMENTS
+from data_store import courses, save_data, students
+from logic import (
+    calculate_average,
+    delete_student,
+    enroll,
+    enter_mark,
+    get_grade,
+    get_status,
+    register_student,
+    update_student,
+)
+
+# ---------------- GUI ----------------
+class App(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("Student Management System")
+        self.geometry("1050x680")
+        self.configure(fg_color="#F1F5F9")
+        self.selected_sid = None
+        self.show_login()
+
+    def clear(self):
+        for w in self.winfo_children():
+            w.destroy()
+
+    # ---------------- LOGIN UI ----------------
+    def show_login(self):
+        self.clear()
+        self.geometry("900x600")
+        self.configure(fg_color="#EA580C")
+
+        card = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=22, width=740, height=460)
+        card.place(relx=0.5, rely=0.5, anchor="center")
+        card.pack_propagate(False)
+
+        left = ctk.CTkFrame(card, fg_color="#EA580C", corner_radius=18, width=300)
+        left.pack(side="left", fill="y", padx=(10, 0), pady=10)
+        left.pack_propagate(False)
+
+        ctk.CTkLabel(left, text="SMS", font=("Arial", 42, "bold"),
+                     text_color="white").pack(pady=(110, 5))
+        ctk.CTkLabel(left, text="Student Management\nSystem",
+                     font=("Arial", 18, "bold"), text_color="white").pack()
+        ctk.CTkLabel(left, text="Manage student profiles,\noptional emails, ages,\nscores & grades.",
+                     font=("Arial", 13), text_color="#FFEDD5", justify="center").pack(pady=20)
+
+        right = ctk.CTkFrame(card, fg_color="white")
+        right.pack(side="right", fill="both", expand=True, padx=35, pady=25)
+
+        ctk.CTkLabel(right, text="STUDENT MANAGEMENT SYSTEM",
+                     font=("Arial", 11, "bold"), text_color="#EA580C").pack(anchor="w", pady=(20, 0))
+        ctk.CTkLabel(right, text="Welcome Back!",
+                     font=("Arial", 28, "bold"), text_color="#1E293B").pack(anchor="w")
+        ctk.CTkLabel(right, text="Please login to continue",
+                     font=("Arial", 13), text_color="#64748B").pack(anchor="w", pady=(0, 20))
+
+        ctk.CTkLabel(right, text="USERNAME", font=("Arial", 11, "bold"),
+                     text_color="#334155").pack(anchor="w")
+        username = ctk.CTkEntry(right, height=38, corner_radius=8,
+                                border_color="#CBD5E1", fg_color="#F8FAFC")
+        username.pack(fill="x", pady=(4, 14))
+
+        ctk.CTkLabel(right, text="PASSWORD", font=("Arial", 11, "bold"),
+                     text_color="#334155").pack(anchor="w")
+        pass_row = ctk.CTkFrame(right, fg_color="transparent")
+        pass_row.pack(fill="x", pady=(4, 18))
+        password = ctk.CTkEntry(pass_row, height=38, corner_radius=8, show="•",
+                                border_color="#CBD5E1", fg_color="#F8FAFC")
+        password.pack(side="left", fill="x", expand=True)
+
+        def toggle_pass():
+            password.configure(show="" if password.cget("show") == "•" else "•")
+            show_btn.configure(text="Hide" if password.cget("show") == "" else "Show")
+
+        show_btn = ctk.CTkButton(pass_row, text="Show", width=55, height=34,
+                                 fg_color="#F1F5F9", text_color="#1E293B",
+                                 hover_color="#E2E8F0", command=toggle_pass)
+        show_btn.pack(side="right", padx=(6, 0))
+
+        def login(event=None):
+            if check_login(username.get(), password.get()):
+                self.user = username.get().strip().lower()
+                self.show_main()
+            else:
+                messagebox.showerror("Login failed", "Wrong username or password.")
+                password.delete(0, "end")
+
+        password.bind("<Return>", login)
+
+        ctk.CTkButton(right, text="LOGIN", height=42, corner_radius=8,
+                      fg_color="#EA580C", hover_color="#C2410C",
+                      font=("Arial", 14, "bold"), command=login).pack(fill="x")
+
+    # ---------------- MAIN DASHBOARD UI ----------------
+    def show_main(self):
+        self.clear()
+        self.geometry("1050x680")
+        self.configure(fg_color="#F1F5F9")
+
+        # Top Header Bar
+        header = ctk.CTkFrame(self, fg_color="#1E3A8A", corner_radius=0, height=64)
+        header.pack(fill="x")
+        header.pack_propagate(False)
+
+        ctk.CTkLabel(header, text="Student Management System",
+                     font=("Arial", 20, "bold"), text_color="white").pack(side="left", padx=20)
+
+        ctk.CTkButton(header, text="Log Out", width=90, height=34,
+                      fg_color="#DC2626", hover_color="#B91C1C",
+                      command=self.logout).pack(side="right", padx=(8, 18))
+
+        ctk.CTkButton(header, text="+ Change Password", width=140, height=34,
+                      fg_color="#F59E0B", hover_color="#D97706",
+                      command=self.open_change_password).pack(side="right")
+
+        # Action Bar
+        bar_frame = ctk.CTkFrame(self, fg_color="white", corner_radius=12,
+                                 border_width=1, border_color="#0F766E")
+        bar_frame.pack(fill="x", padx=18, pady=(14, 8))
+
+        ctk.CTkButton(bar_frame, text="+ Register Student", width=130, height=34,
+                      fg_color="#0F766E", hover_color="#115E59",
+                      command=self.open_register).pack(side="left", padx=10, pady=10)
+
+        # --- Find Student button (new, placed before Update Student) ---
+        ctk.CTkButton(bar_frame, text="Find Student", width=120, height=34,
+                      fg_color="#7C3AED", hover_color="#6D28D9",
+                      command=self.open_find).pack(side="left", padx=5, pady=10)
+
+        ctk.CTkButton(bar_frame, text="Update Student", width=120, height=34,
+                      fg_color="#1D4ED8", hover_color="#1E40AF",
+                      command=self.open_update).pack(side="left", padx=5, pady=10)
+        ctk.CTkButton(bar_frame, text="Delete Student", width=120, height=34,
+                      fg_color="#DC2626", hover_color="#B91C1C",
+                      command=self.delete_selected).pack(side="left", padx=5, pady=10)
+
+        self.count_label = ctk.CTkLabel(bar_frame, text="0 Registered Student(s)",
+                                        font=("Arial", 13, "bold"), text_color="#1E293B")
+        self.count_label.pack(side="right", padx=15)
+
+        ctk.CTkButton(bar_frame, text="Manage Scores", width=120, height=34,
+                      fg_color="#1E3A8A", hover_color="#1E40AF",
+                      command=self.open_scores_window).pack(side="right", padx=5)
+
+        # Middle Section: Students Table
+        mid = ctk.CTkFrame(self, fg_color="white", corner_radius=12,
+                           border_width=2, border_color="#0F766E")
+        mid.pack(fill="both", expand=True, padx=18, pady=8)
+
+        ctk.CTkLabel(mid, text="  STUDENTS  ", fg_color="#0F766E", text_color="white",
+                     font=("Arial", 12, "bold"), corner_radius=6).pack(anchor="w", padx=14, pady=(8, 4))
+
+        cols = ("ID", "NAME", "DEPARTMENT", "EMAIL", "PHONE", "AGE")
+        self.tree = ttk.Treeview(mid, columns=cols, show="headings", height=8)
+        for c in cols:
+            self.tree.heading(c, text=c)
+            self.tree.column(c, anchor="center", width=130)
+        self.tree.pack(fill="both", expand=True, padx=12, pady=(0, 10))
+        self.tree.bind("<<TreeviewSelect>>", self.on_student_select)
+
+        # Bottom Section: Result & Subject Scores
+        bottom = ctk.CTkFrame(self, fg_color="white", corner_radius=12,
+                              border_width=2, border_color="#1E3A8A")
+        bottom.pack(fill="both", expand=True, padx=18, pady=(6, 14))
+
+        ctk.CTkLabel(bottom, text="  RESULT & SUBJECT SCORES (Select a student)  ",
+                     fg_color="#1E3A8A", text_color="white",
+                     font=("Arial", 12, "bold"), corner_radius=6).pack(anchor="w", padx=14, pady=(8, 4))
+
+        rcols = ("SUBJECT", "SCORE", "SUBJECT GRADE", "AVERAGE", "AVERAGE GRADE", "STATUS")
+        self.result_tree = ttk.Treeview(bottom, columns=rcols, show="headings", height=5)
+        for c in rcols:
+            self.result_tree.heading(c, text=c)
+            self.result_tree.column(c, anchor="center", width=150)
+        self.result_tree.pack(fill="both", expand=True, padx=12, pady=(0, 10))
+
+        self.refresh_table()
+
+    def refresh_table(self):
+        for row in self.tree.get_children():
+            self.tree.delete(row)
+        for sid, info in students.items():
+            self.tree.insert("", "end", values=(
+                sid, info["name"], info["department"],
+                info["email"] or "-", "-", info["age"]
+            ))
+        self.count_label.configure(text=f"{len(students)} Registered Student(s)")
+
+    def on_student_select(self, event=None):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        self.selected_sid = self.tree.item(sel[0])["values"][0]
+        self.refresh_results()
+
+    def refresh_results(self):
+        """Refresh the main result table from the selected student's registered courses."""
+        for row in self.result_tree.get_children():
+            self.result_tree.delete(row)
+
+        sid = str(self.selected_sid).strip().upper() if self.selected_sid else ""
+        if not sid or sid not in students:
+            return
+
+        info = students[sid]
+        registered_courses = info.get("courses", {})
+        marks = [mark for mark in registered_courses.values() if mark is not None]
+        avg = calculate_average(marks)
+        avg_text = f"{avg:.1f}" if marks else "N/A"
+        avg_grade = get_grade(avg) if marks else "N/A"
+        status = get_status(avg) if marks else "N/A"
+
+        for code, mark in registered_courses.items():
+            subject_name = courses.get(code, (code, 0))[0]
+            score_text = f"{mark:g}" if mark is not None else "N/A"
+            subject_grade = get_grade(mark) if mark is not None else "N/A"
+            self.result_tree.insert("", "end", values=(
+                subject_name, score_text, subject_grade,
+                avg_text, avg_grade, status
+            ))
+
+    def delete_selected(self):
+        if not self.selected_sid:
+            messagebox.showwarning("Select", "Please select a student from the table first.")
+            return
+        if messagebox.askyesno("Delete", f"Delete student {self.selected_sid}?"):
+            try:
+                msg = delete_student(self.selected_sid)
+                messagebox.showinfo("Deleted", msg)
+                self.selected_sid = None
+                self.refresh_table()
+                self.refresh_results()
+            except ValueError as e:
+                messagebox.showerror("Error", str(e))
+
+    # ---------------- POPUP FORMS ----------------
+    def open_register(self):
+        win = ctk.CTkToplevel(self)
+        win.title("Register Student")
+        win.geometry("420x460")
+        win.grab_set()
+
+        ctk.CTkLabel(win, text="Register New Student",
+                     font=("Arial", 18, "bold")).pack(pady=15)
+
+        e_sid = ctk.CTkEntry(win, placeholder_text="Student ID (e.g. S-1001)", width=300)
+        e_sid.pack(pady=6)
+        e_name = ctk.CTkEntry(win, placeholder_text="Full Name", width=300)
+        e_name.pack(pady=6)
+        e_email = ctk.CTkEntry(win, placeholder_text="Email (optional)", width=300)
+        e_email.pack(pady=6)
+        e_age = ctk.CTkEntry(win, placeholder_text="Age", width=300)
+        e_age.pack(pady=6)
+        dept = ctk.CTkOptionMenu(win, values=list(DEPARTMENTS), width=300)
+        dept.pack(pady=10)
+
+        def submit():
+            try:
+                msg = register_student(e_sid.get(), e_name.get(), e_email.get(),
+                                       e_age.get(), dept.get())
+                messagebox.showinfo("Saved", msg)
+                win.destroy()
+                self.refresh_table()
+            except ValueError as err:
+                messagebox.showerror("Error", str(err))
+
+        ctk.CTkButton(win, text="Save Student", fg_color="#0F766E",
+                      command=submit, width=300).pack(pady=15)
+
+    # ---------------- FIND STUDENT ----------------
+    def open_find(self):
+        win = ctk.CTkToplevel(self)
+        win.title("Find Student")
+        win.geometry("400x340")
+        win.grab_set()
+
+        ctk.CTkLabel(win, text="Find Student",
+                     font=("Arial", 18, "bold")).pack(pady=15)
+
+        ctk.CTkLabel(win, text="Enter Student ID:",
+                     font=("Arial", 13), text_color="#334155").pack(anchor="w", padx=50, pady=(5, 0))
+
+        e_sid = ctk.CTkEntry(win, placeholder_text="e.g. S-1001", width=300)
+        e_sid.pack(pady=6)
+
+        result_frame = ctk.CTkFrame(win, fg_color="#F1F5F9", corner_radius=10, width=320, height=120)
+        result_frame.pack(pady=10)
+        result_frame.pack_propagate(False)
+
+        result_label = ctk.CTkLabel(result_frame, text="",
+                                    font=("Arial", 12), text_color="#1E293B",
+                                    justify="left", wraplength=280)
+        result_label.pack(padx=15, pady=10, anchor="w")
+
+        def do_search(event=None):
+            sid = e_sid.get().strip().upper()
+            if not sid:
+                messagebox.showwarning("Search", "Please enter a Student ID to search.")
+                e_sid.focus_set()
+                return
+
+            info = students.get(sid)
+            if info is None:
+                result_label.configure(
+                    text=f"No matching record found for ID '{sid}'.\n"
+                         f"Please check the Student ID and try again.",
+                    text_color="#DC2626"
+                )
+                messagebox.showinfo(
+                    "Not Found",
+                    f"No student with ID '{sid}' was found.\n"
+                    f"Please check the ID and try again."
+                )
+                return
+
+            # Found — show details
+            marks = [m for m in info.get("courses", {}).values() if m is not None]
+            avg = calculate_average(marks)
+            avg_text = f"{avg:.1f}" if marks else "N/A"
+            grade = get_grade(avg) if marks else "N/A"
+            status = get_status(avg) if marks else "N/A"
+
+            result_label.configure(
+                text=(
+                    f"Found Student:\n"
+                    f"ID: {sid}\n"
+                    f"Name: {info['name']}\n"
+                    f"Department: {info['department']}\n"
+                    f"Email: {info['email'] or '-'}\n"
+                    f"Age: {info['age']}\n"
+                    f"Courses: {len(info.get('courses', {}))}\n"
+                    f"Average: {avg_text}   Grade: {grade}   Status: {status}"
+                ),
+                text_color="#0F766E"
+            )
+
+            # Select the matching row in the main table so the result table updates too.
+            for row in self.tree.get_children():
+                if str(self.tree.item(row)["values"][0]).upper() == sid:
+                    self.tree.selection_set(row)
+                    self.tree.focus(row)
+                    self.tree.see(row)
+                    break
+            self.selected_sid = sid
+            self.refresh_results()
+
+        e_sid.bind("<Return>", do_search)
+
+        btn_frame = ctk.CTkFrame(win, fg_color="transparent")
+        btn_frame.pack(pady=5)
+
+        ctk.CTkButton(btn_frame, text="Search", fg_color="#7C3AED",
+                      hover_color="#6D28D9", width=140, height=36,
+                      command=do_search).pack(side="left", padx=5)
+
+        ctk.CTkButton(btn_frame, text="Close", fg_color="#64748B",
+                      hover_color="#475569", width=110, height=36,
+                      command=win.destroy).pack(side="left", padx=5)
+
+        e_sid.focus_set()
+
+    # ---------------- UPDATE STUDENT ----------------
+    def open_update(self):
+        if not self.selected_sid:
+            messagebox.showwarning("Select", "Select a student from the table first.")
+            return
+        info = students[self.selected_sid]
+        win = ctk.CTkToplevel(self)
+        win.title(f"Update Student — {self.selected_sid}")
+        win.geometry("420x440")
+        win.grab_set()
+
+        ctk.CTkLabel(win, text=f"Update {self.selected_sid}",
+                     font=("Arial", 18, "bold")).pack(pady=15)
+
+        e_name = ctk.CTkEntry(win, width=300)
+        e_name.insert(0, info["name"])
+        e_name.pack(pady=6)
+
+        e_email = ctk.CTkEntry(win, width=300)
+        e_email.insert(0, info["email"])
+        e_email.pack(pady=6)
+
+        e_age = ctk.CTkEntry(win, width=300)
+        e_age.insert(0, str(info["age"]))
+        e_age.pack(pady=6)
+
+        dept = ctk.CTkOptionMenu(win, values=list(DEPARTMENTS), width=300)
+        dept.set(info["department"])
+        dept.pack(pady=10)
+
+        def submit():
+            try:
+                msg = update_student(self.selected_sid, e_name.get(), e_email.get(),
+                                     e_age.get(), dept.get())
+                messagebox.showinfo("Updated", msg)
+                win.destroy()
+                self.refresh_table()
+            except ValueError as err:
+                messagebox.showerror("Error", str(err))
+
+        ctk.CTkButton(win, text="Save Changes", fg_color="#1D4ED8",
+                      command=submit, width=300).pack(pady=15)
+
+    def open_change_password(self):
+        win = ctk.CTkToplevel(self)
+        win.title("Change Password")
+        win.geometry("400x340")
+        win.grab_set()
+
+        ctk.CTkLabel(win, text="Change Password",
+                     font=("Arial", 18, "bold")).pack(pady=15)
+
+        e_cur = ctk.CTkEntry(win, placeholder_text="Current Password", show="*", width=280)
+        e_cur.pack(pady=6)
+        e_new = ctk.CTkEntry(win, placeholder_text="New Password", show="*", width=280)
+        e_new.pack(pady=6)
+        e_con = ctk.CTkEntry(win, placeholder_text="Confirm New Password", show="*", width=280)
+        e_con.pack(pady=6)
+
+        def submit():
+            try:
+                msg = change_password(self.user, e_cur.get(), e_new.get(), e_con.get())
+                messagebox.showinfo("Success", msg)
+                win.destroy()
+            except ValueError as err:
+                messagebox.showerror("Error", str(err))
+
+        ctk.CTkButton(win, text="Update Password", fg_color="#F59E0B",
+                      command=submit, width=280).pack(pady=15)
+
+    # ---------------- SCORE WINDOW (FIXED + ADD COURSE) ----------------
+    def open_scores_window(self):
+        if not self.selected_sid:
+            messagebox.showwarning("Select", "Select a student from the main table first.")
+            return
+
+        win = ctk.CTkToplevel(self)
+        win.title(f"Manage Scores — Student ({self.selected_sid})")
+        win.geometry("860x580")
+        win.configure(fg_color="#F1F5F9")
+        win.grab_set()
+        # Keep this score window attached to the student selected when it opened.
+        score_student_id = str(self.selected_sid).strip().upper()
+
+        # Blue top banner
+        banner = ctk.CTkFrame(win, fg_color="#1E3A8A", corner_radius=0, height=80)
+        banner.pack(fill="x")
+        banner.pack_propagate(False)
+        ctk.CTkLabel(banner, text=f"SCORES — Student {self.selected_sid}",
+                     font=("Arial", 24, "bold"), text_color="white").pack(anchor="w", padx=25, pady=20)
+
+        body = ctk.CTkFrame(win, fg_color="white", corner_radius=14,
+                            border_width=2, border_color="#0F766E")
+        body.pack(fill="both", expand=True, padx=20, pady=20)
+
+        # Top Controls inside body
+        top = ctk.CTkFrame(body, fg_color="transparent")
+        top.pack(fill="x", padx=20, pady=(20, 10))
+
+        ctk.CTkLabel(top, text="Course", font=("Arial", 14, "bold"),
+                     text_color="#1E3A8A").pack(side="left", padx=(0, 6))
+
+        course_names = [v[0] for v in courses.values()]
+        course_map = {v[0]: k for k, v in courses.items()}
+
+        course_var = ctk.StringVar(value=course_names[0] if course_names else "Python")
+        course_menu = ctk.CTkOptionMenu(top, values=course_names, width=170, height=36,
+                                        variable=course_var)
+        course_menu.pack(side="left", padx=(0, 8))
+
+        def register_selected_course():
+            sid = score_student_id
+            cname = course_var.get().strip()
+            code = course_map.get(cname)
+            if sid not in students:
+                messagebox.showerror("Student", "This student no longer exists.")
+                return
+            if not code:
+                messagebox.showwarning("Course", "Please select a valid course.")
+                return
+            try:
+                enroll(sid, code)
+                refresh_scores()
+                self.refresh_results()
+                messagebox.showinfo("Course registered", f"{cname} registered for {students[sid]['name']}.")
+            except ValueError as err:
+                messagebox.showwarning("Course", str(err))
+
+        ctk.CTkButton(top, text="Register Course", width=115, height=36,
+                      fg_color="#1D4ED8", hover_color="#1E40AF",
+                      command=register_selected_course).pack(side="left", padx=(0, 10))
+
+        ctk.CTkLabel(top, text="Score (0–100)", font=("Arial", 14, "bold"),
+                     text_color="#1E3A8A").pack(side="left", padx=(0, 6))
+        score_entry = ctk.CTkEntry(top, width=90, height=36)
+        score_entry.pack(side="left", padx=(0, 12))
+
+        # --- Add New Course Row ---
+        add_row = ctk.CTkFrame(body, fg_color="#F8FAFC", corner_radius=8)
+        add_row.pack(fill="x", padx=20, pady=(0, 12))
+
+        ctk.CTkLabel(add_row, text="New Course:", font=("Arial", 13, "bold"),
+                     text_color="#334155").pack(side="left", padx=(12, 6), pady=8)
+        new_course_entry = ctk.CTkEntry(add_row, placeholder_text="e.g. Informatics / Physics",
+                                        width=220, height=32)
+        new_course_entry.pack(side="left", padx=6, pady=8)
+
+        def add_new_course():
+            cname = new_course_entry.get().strip()
+            if not cname:
+                messagebox.showwarning("Course", "Enter a course name.")
+                return
+            # Generate unique code from name
+            base_code = "".join(ch for ch in cname.upper() if ch.isalnum())[:4] or "CRS"
+            code = base_code
+            counter = 1
+            while code in courses:
+                code = f"{base_code}{counter}"
+                counter += 1
+            courses[code] = (cname.title(), 3)
+            save_data()
+            # Update dropdown
+            new_names = [v[0] for v in courses.values()]
+            course_map.clear()
+            course_map.update({v[0]: k for k, v in courses.items()})
+            course_menu.configure(values=new_names)
+            course_var.set(cname.title())
+            new_course_entry.delete(0, "end")
+            messagebox.showinfo("Added", f"Course '{cname.title()}' added to list.")
+
+        ctk.CTkButton(add_row, text="+ Add Course", width=110, height=32,
+                      fg_color="#1D4ED8", hover_color="#1E40AF",
+                      command=add_new_course).pack(side="left", padx=6, pady=8)
+
+        # Summary label bar
+        summary_bar = ctk.CTkFrame(body, fg_color="#F1F5F9", corner_radius=10, height=50)
+        summary_bar.pack(fill="x", padx=20, pady=(0, 14))
+        summary_bar.pack_propagate(False)
+
+        lbl_avg = ctk.CTkLabel(summary_bar, text="Average: N/A",
+                               font=("Arial", 15, "bold"), text_color="#1E3A8A")
+        lbl_avg.pack(side="left", padx=25)
+
+        lbl_grade = ctk.CTkLabel(summary_bar, text="Grade: N/A",
+                                 font=("Arial", 15, "bold"), text_color="#0F766E")
+        lbl_grade.pack(side="left", padx=70)
+
+        lbl_status = ctk.CTkLabel(summary_bar, text="Status: N/A",
+                                  font=("Arial", 15, "bold"), text_color="#EA580C")
+        lbl_status.pack(side="left", padx=50)
+
+        # Scores table uses the same columns and calculated values as the main result table.
+        scols = ("SUBJECT", "SCORE", "SUBJECT GRADE", "AVERAGE", "AVERAGE GRADE", "STATUS")
+        stree = ttk.Treeview(body, columns=scols, show="headings", height=8)
+        for c in scols:
+            stree.heading(c, text=c)
+            stree.column(c, anchor="center", width=125)
+        stree.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+
+        def refresh_scores():
+            for r in stree.get_children():
+                stree.delete(r)
+
+            sid = score_student_id
+            if not sid or sid not in students:
+                lbl_avg.configure(text="Average: N/A")
+                lbl_grade.configure(text="Grade: N/A")
+                lbl_status.configure(text="Status: N/A")
+                return
+
+            info = students[sid]
+            registered_courses = info.get("courses", {})
+            marks = [mark for mark in registered_courses.values() if mark is not None]
+            avg = calculate_average(marks)
+            avg_text = f"{avg:.1f}" if marks else "N/A"
+            avg_grade = get_grade(avg) if marks else "N/A"
+            status = get_status(avg) if marks else "N/A"
+
+            for code, mark in registered_courses.items():
+                subject_name = courses.get(code, (code, 0))[0]
+                score_text = f"{mark:g}" if mark is not None else "N/A"
+                subject_grade = get_grade(mark) if mark is not None else "N/A"
+                stree.insert("", "end", values=(
+                    subject_name, score_text, subject_grade,
+                    avg_text, avg_grade, status
+                ))
+
+            lbl_avg.configure(text=f"Average: {avg_text}")
+            lbl_grade.configure(text=f"Grade: {avg_grade}")
+            lbl_status.configure(text=f"Status: {status}")
+
+            # Keep the main result table synchronized with this exact student.
+            self.selected_sid = sid
+            self.refresh_results()
+
+        def save_score_action():
+            # Use the student ID captured when this window was opened.
+            sid = score_student_id
+            if sid not in students:
+                messagebox.showerror("Student", "This student no longer exists. Close and reopen Scores.")
+                return
+
+            cname = course_var.get().strip()
+            code = course_map.get(cname)
+            if not code:
+                messagebox.showwarning("Course", "Please select a valid course.")
+                return
+
+            mark_text = score_entry.get().strip()
+            if not mark_text:
+                messagebox.showwarning("Score", "Please enter a score from 0 to 100.")
+                score_entry.focus_set()
+                return
+
+            try:
+                mark = float(mark_text)
+            except ValueError:
+                messagebox.showerror("Invalid score", "Score must be a number, for example 75 or 82.5.")
+                score_entry.focus_set()
+                return
+
+            if not 0 <= mark <= 100:
+                messagebox.showerror("Invalid score", "Score must be between 0 and 100.")
+                score_entry.focus_set()
+                return
+
+            try:
+                # A score can only be entered for a course the student registered for.
+                if code not in students[sid]["courses"]:
+                    messagebox.showwarning("Course not registered", "Register this course for the student first.")
+                    return
+                enter_mark(sid, code, mark)
+
+                self.selected_sid = sid
+                score_entry.delete(0, "end")
+                refresh_scores()
+                self.refresh_results()
+                messagebox.showinfo(
+                    "Score saved",
+                    f"{mark:g} saved for {students[sid]['name']} in {cname}."
+                )
+            except (ValueError, KeyError) as err:
+                messagebox.showerror("Could not save score", str(err))
+
+        def remove_score_action():
+            cname = course_var.get()
+            if not cname or cname not in course_map:
+                return
+            code = course_map[cname]
+            sid = score_student_id
+            if not sid or sid not in students:
+                return
+            info = students[sid]
+            if code in info["courses"]:
+                del info["courses"][code]
+                save_data()
+                refresh_scores()
+                self.refresh_results()
+
+        ctk.CTkButton(top, text="Save Score", width=110, height=38,
+                      fg_color="#0F766E", hover_color="#115E59",
+                      command=save_score_action).pack(side="left", padx=(0, 10))
+        ctk.CTkButton(top, text="Remove", width=90, height=38,
+                      fg_color="#DC2626", hover_color="#B91C1C",
+                      command=remove_score_action).pack(side="left")
+
+        refresh_scores()
+        self.selected_sid = score_student_id
+        self.refresh_results()
+
+    def logout(self):
+        if messagebox.askyesno("Log out", "Do you want to log out?"):
+            self.show_login()
+
+
+if __name__ == "__main__":
+    ctk.set_appearance_mode("light")
+    App().mainloop()
