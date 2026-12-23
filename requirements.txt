@@ -1,1 +1,4 @@
 customtkinter
+jison
+hashlib
+os
