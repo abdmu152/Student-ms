@@ -4,9 +4,9 @@
 
 ## Group Members (Name & ID)
 1. Abdulrehman Mustefa    - 0039/18
-2. Amir Ayele             - 0185/10
+2. Amir Ayele             - 0185/18
 3. Abdulsemed Mohamed     - 0022/17
-4. Heyredin Abrar         - 0879/10
+4. Heyredin Abrar         - 0879/18
 5. Abdulselam Kemal       - 0040/18
 
 ---
